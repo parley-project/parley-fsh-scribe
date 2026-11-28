@@ -22,7 +22,6 @@ package us.bringardner.parley.fsh.scribe;
 
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.OutputStream;
 import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.CodingErrorAction;
@@ -32,6 +31,7 @@ import java.security.NoSuchAlgorithmException;
 import java.util.Arrays;
 
 import us.bringardner.parley.files.FileSource;
+import us.bringardner.parley.files.FileSourceReplace;
 import us.bringardner.parley.files.lock.FileSourceLock;
 
 /**
@@ -261,46 +261,7 @@ public class Stored {
 	}
 
 	private void write(byte[] data) throws IOException {
-		FileSource parent = file.getParentFile();
-		if( existed && file.exists() && parent != null && file.getCapabilities().atomicReplace() ) {
-			FileSource temp = parent.getChild("."+file.getName()+".scribe-"+Long.toHexString(System.nanoTime()));
-			boolean done = false;
-			try {
-				try (OutputStream out = temp.getOutputStream()) {
-					out.write(data);
-				}
-				copyAccess(file, temp);
-				done = temp.renameTo(file, true);
-				if( !done ) {
-					throw new IOException("could not replace "+file.getName());
-				}
-			} finally {
-				if( !done ) {
-					temp.delete();
-				}
-			}
-			return;
-		}
-		try (OutputStream out = file.getOutputStream()) {
-			out.write(data);
-		}
-	}
-
-	/** the new file gets the old one's permissions, as far as the file system can say and set them */
-	private static void copyAccess(FileSource from, FileSource to) {
-		try {
-			to.setOwnerReadable(from.canOwnerRead());
-			to.setOwnerWritable(from.canOwnerWrite());
-			to.setOwnerExecutable(from.canOwnerExecute());
-			to.setGroupReadable(from.canGroupRead());
-			to.setGroupWritable(from.canGroupWrite());
-			to.setGroupExecutable(from.canGroupExecute());
-			to.setOtherReadable(from.canOtherRead());
-			to.setOtherWritable(from.canOtherWrite());
-			to.setOtherExecutable(from.canOtherExecute());
-		} catch( IOException | RuntimeException e ) {
-			// a file system with no permissions to copy
-		}
+		FileSourceReplace.replace(file, data);
 	}
 
 	private static byte[] digest(byte[] data) {

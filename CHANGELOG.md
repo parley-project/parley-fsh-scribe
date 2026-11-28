@@ -1,9 +1,14 @@
 # Changelog
 
+## 2026-11-28: shared save
+
+- Saving through a hidden file and a rename is parley-files' `FileSourceReplace` (branch atomic-replace), which `edit`'s fallback uses too, in place of Scribe's own copy. Needs that class in parley-files.
+
 ## 2026-11-28: selection, copy and paste, replace
 
 - Select with Shift and the move keys (Ctrl-A: all, Esc: drop); typing or deleting replaces or removes it.
 - Cut (Ctrl-K), copy (Ctrl-C) and paste (Ctrl-U or Ctrl-V); with nothing selected they work on the line.
+- Function keys for undo (F3), redo (F4), copy (F5) and paste (F6): Ctrl-Z, Ctrl-Y and Ctrl-C never arrive in a Unix terminal, so those keys do nothing there.
 - Replace (Ctrl-R): yes, no, all the rest or stop on each match; one undo for the whole command.
 
 ## 2026-11-28: first version
