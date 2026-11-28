@@ -218,4 +218,21 @@ public class DocumentTest {
 		d.moveTo(1, 1);
 		assertNull(d.findForward("ab"));
 	}
+
+	@Test
+	public void changeReplacesARangeAsOneUndoAndSaysWhereItBegan() {
+		Document d = new Document("one\ntwo\nthree");
+		d.beginGroup();
+		d.change(0, 1, 1, 1, "X");
+		d.change(1, 0, 1, 1, "");
+		d.endGroup();
+		assertEquals("oXwo\nhree", d.text());
+		assertArrayEquals(new int[] {0, 1}, d.undoPoint());
+		assertTrue(d.undo());
+		assertEquals("one\ntwo\nthree", d.text());
+		assertNull(d.undoPoint());
+		assertArrayEquals(new int[] {0, 1}, d.redoPoint());
+		assertTrue(d.redo());
+		assertNull(d.redoPoint());
+	}
 }

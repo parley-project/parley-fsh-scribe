@@ -98,6 +98,42 @@ public class ViewTest {
 	}
 
 	@Test
+	public void aPostedCtrlZUndoesTheTyping() throws Exception {
+		Files.write(new File(dir, "z.txt").toPath(), "one\n".getBytes(StandardCharsets.UTF_8));
+		DefaultVirtualTerminal terminal = new DefaultVirtualTerminal(new TerminalSize(60, 10));
+		terminal.addInput(new KeyStroke('X', false, false));
+		Screen screen = new TerminalScreen(terminal);
+		screen.startScreen();
+		Thread helper = null;
+		try {
+			View view = new View(screen);
+			view.acceptPosts();
+			Session session = new Session(Stored.read(FileSource.of(new File(dir, "z.txt"))), view);
+			// the way the signal arrives: from another thread, then the person quits
+			helper = new Thread(()->{
+				try {
+					Thread.sleep(300);
+					view.post(ctrl('z'));
+					Thread.sleep(300);
+					terminal.addInput(ctrl('x'));
+				} catch( InterruptedException e ) {
+					Thread.currentThread().interrupt();
+				}
+			}, "ctrl-z test");
+			helper.start();
+			// with the typing undone nothing is modified, so quitting asks nothing and ends
+			org.junit.jupiter.api.Assertions.assertTimeoutPreemptively(Duration.ofSeconds(20), ()->view.run(session));
+			assertEquals("one\n", new String(Files.readAllBytes(new File(dir, "z.txt").toPath()), StandardCharsets.UTF_8));
+		} finally {
+			if( helper != null ) {
+				helper.interrupt();
+				helper.join();
+			}
+			screen.stopScreen();
+		}
+	}
+
+	@Test
 	public void typeSaveAndQuit() throws IOException {
 		Files.write(new File(dir, "a.txt").toPath(), "one\ntwo\n".getBytes(StandardCharsets.UTF_8));
 		String[] rows = run("a.txt", new KeyStroke('X', false, false), new KeyStroke(KeyType.Tab), ctrl('o'), ctrl('x'));

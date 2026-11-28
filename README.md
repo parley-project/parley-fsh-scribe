@@ -40,10 +40,13 @@ an older one: the older fsh ignores it).
 Typing, Backspace or Delete with a selection replaces or removes it. What is cut or copied is kept in
 Scribe, not in the system clipboard (a terminal program cannot reach that).
 
-**Why the function keys.** On a Unix terminal the terminal itself takes some keys before the program
-sees them: Ctrl-S and Ctrl-Q (stop and start the output), Ctrl-C, Ctrl-Z and Ctrl-\\ (signals), and on
-some systems Ctrl-V, Ctrl-O and Ctrl-Y. Running under fsh, with Lanterna, they do not arrive. Every one of
-them that Scribe uses has a function key as well, and the function keys are what the screen shows.
+**The terminal's own keys.** On a Unix terminal the terminal itself takes some keys before the program
+sees them: Ctrl-S and Ctrl-Q (stop and start the output), Ctrl-C, Ctrl-Z and Ctrl-\\ (signals), and on some
+systems Ctrl-V, Ctrl-O and Ctrl-Y. While Scribe runs it asks the terminal (`stty -isig -ixon -iexten`) to
+pass them on, so the Ctrl keys are the keys the screen shows, and puts the terminal back as it was when it ends.
+The function keys (F2 save, F10 quit, F3 undo, F4 redo, F5 copy, F6 paste) still work, but are not shown:
+they are not the same on every system (on a Mac they are often the media keys). Where `stty` can't be run,
+Ctrl-Z still undoes (Scribe takes the signal), and the others have their function keys.
 
 ## What saving does
 

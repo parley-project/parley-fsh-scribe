@@ -1,8 +1,17 @@
 # Changelog
 
-## 2026-11-28: shared save
+## 2026-11-28: Ctrl keys, not function keys
 
-- Saving through a hidden file and a rename is parley-files' `FileSourceReplace` (branch atomic-replace), which `edit`'s fallback uses too, in place of Scribe's own copy. Needs that class in parley-files.
+- The key bar shows the Ctrl keys again (^O Save, ^X Quit, ^Z Undo, ^Y Redo, ^C Copy, ^U Paste), not F2, F10, F3, F4 and F5: the function keys are not the same on every system (on a Mac they are often the media keys). While Scribe runs it asks the terminal to pass Ctrl-S, Ctrl-Q, Ctrl-C, Ctrl-Z, Ctrl-Y and Ctrl-V on (`stty -isig -ixon -iexten`, after Lanterna has set the terminal up) and gives the terminal back as it was before Lanterna puts it right. The function keys still work. Where `stty` can't run, Ctrl-Z still undoes (the signal is taken) and the rest have their function keys.
+
+## 2026-11-28: shared with parley-fsh-vi
+
+- `Document.change(r1, c1, r2, c2, text)` is public: an editor that moves the cursor itself (parley-fsh-vi) replaces a range as one change that undo takes back. `undoPoint()` and `redoPoint()` say where the change undo or redo would take back or do again begins.
+- `SuspendGuard` and its `install(Runnable)` are public, so parley-fsh-vi keeps Ctrl-Z from putting it in the background the same way Scribe does.
+
+## 2026-11-28: Ctrl-Z
+
+- Ctrl-Z undoes again, and no longer puts Scribe in the background. A Unix terminal turns the key into SIGTSTP, which fsh answered by stopping the running job: Scribe went on running behind the prompt and the keys went to fsh or to Scribe. While Scribe has the terminal it takes the signal and treats it as the key (undo, as F3 is); fsh's own handler is put back when Scribe ends. The same for Ctrl-Y, Ctrl-C and the others is not done: they still do not arrive (see the README).
 
 ## 2026-11-28: selection, copy and paste, replace
 

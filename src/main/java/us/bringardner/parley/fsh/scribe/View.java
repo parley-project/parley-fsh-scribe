@@ -45,8 +45,48 @@ public class View implements Prompter {
 	private int top;
 	private int left;
 
+	/** keys that arrive other than from the terminal (see {@link #post(KeyStroke)}) */
+	private final java.util.Queue<KeyStroke> posted = new java.util.concurrent.ConcurrentLinkedQueue<>();
+	private volatile boolean posting;
+
 	public View(Screen screen) {
 		this.screen = screen;
+	}
+
+	/**
+	 * Let a key be given to the view from another thread: from now on the view looks for keys by
+	 * polling the screen instead of waiting on it.
+	 */
+	public void acceptPosts() {
+		posting = true;
+	}
+
+	/** Give the view a key as if it had been typed. Only after {@link #acceptPosts()}. */
+	public void post(KeyStroke key) {
+		posted.add(key);
+	}
+
+	/** the next key typed or posted; null when the input has ended */
+	private KeyStroke nextKey() throws IOException {
+		if( !posting ) {
+			return screen.readInput();
+		}
+		for(;;) {
+			KeyStroke key = posted.poll();
+			if( key != null ) {
+				return key;
+			}
+			key = screen.pollInput();
+			if( key != null ) {
+				return key;
+			}
+			try {
+				Thread.sleep(15);
+			} catch( InterruptedException e ) {
+				Thread.currentThread().interrupt();
+				return null;
+			}
+		}
 	}
 
 	/** Run a session on this screen until it ends. */
@@ -55,7 +95,7 @@ public class View implements Prompter {
 		boolean going = true;
 		while( going ) {
 			draw(null, 0);
-			KeyStroke key = screen.readInput();
+			KeyStroke key = nextKey();
 			if( key == null ) {
 				break;
 			}
@@ -124,7 +164,7 @@ public class View implements Prompter {
 			screen.setCursorPosition(new TerminalPosition(Math.min(cols-1, promptCursor), rows-1));
 		} else {
 			String m = session.message();
-			bar(g, rows-1, cols, m.isEmpty() ? "F2 Save F10 Quit F3 Undo F4 Redo ^F Find ^R Replace ^G Go to ^A All ^K Cut F5 Copy ^U Paste" : m);
+			bar(g, rows-1, cols, m.isEmpty() ? "^O Save ^X Quit ^Z Undo ^Y Redo ^F Find ^R Replace ^G Go to ^A All ^K Cut ^C Copy ^U Paste" : m);
 			screen.setCursorPosition(new TerminalPosition(curCol-left, doc.row()-top+1));
 		}
 		screen.refresh();
@@ -201,7 +241,7 @@ public class View implements Prompter {
 			for(;;) {
 				String shown = label+": ";
 				draw(shown+sb, shown.length()+sb.length());
-				KeyStroke k = screen.readInput();
+				KeyStroke k = nextKey();
 				if( k == null || k.getKeyType() == KeyType.Escape || k.getKeyType() == KeyType.EOF ) {
 					return null;
 				}
@@ -232,7 +272,7 @@ public class View implements Prompter {
 		try {
 			for(;;) {
 				draw(message, message.length());
-				KeyStroke k = screen.readInput();
+				KeyStroke k = nextKey();
 				if( k == null || k.getKeyType() == KeyType.Escape || k.getKeyType() == KeyType.EOF ) {
 					return 0;
 				}

@@ -218,6 +218,16 @@ public class Document {
 		}
 	}
 
+	/**
+	 * Replace the text from (r1,c1) to (r2,c2) by other text, as one change that undo takes back. The
+	 * cursor is left after the new text. For an editor that moves the cursor itself (parley-fsh-vi).
+	 */
+	public void change(int r1, int c1, int r2, int c2, String text) {
+		clearSelection();
+		apply(r1, c1, r2, c2, text, true);
+		coalesce = false;
+	}
+
 	/** Replace the text from (r1,c1) to (r2,c2) and leave the cursor after the new text. */
 	private void replace(int r1, int c1, int r2, int c2, String text) {
 		String pre = lines.get(r1).substring(0, c1)+text;
@@ -268,6 +278,32 @@ public class Document {
 		} while( g != 0 && !redo.isEmpty() && redo.get(redo.size()-1).group == g );
 		coalesce = false;
 		return true;
+	}
+
+	/**
+	 * Where the change (or, for a group, the first change of the group) that {@link #undo} would
+	 * take back begins.
+	 * @return {row, col}, or null if there is nothing to undo
+	 */
+	public int[] undoPoint() {
+		if( undo.isEmpty() ) {
+			return null;
+		}
+		int i = undo.size()-1;
+		int g = undo.get(i).group;
+		while( g != 0 && i > 0 && undo.get(i-1).group == g ) {
+			i--;
+		}
+		return new int[] {undo.get(i).row, undo.get(i).col};
+	}
+
+	/** Where the change (or the first of its group) that {@link #redo} would do again begins; null if none. */
+	public int[] redoPoint() {
+		if( redo.isEmpty() ) {
+			return null;
+		}
+		Change c = redo.get(redo.size()-1);
+		return new int[] {c.row, c.col};
 	}
 
 	/** The changes made until {@link #endGroup} are undone, and redone, as one. */
