@@ -57,6 +57,7 @@ public class ScribeProvider implements EditorProvider {
 		Session[] session = {null};
 		Object user = new Object();
 		NativeKeyboard.lendTerminal(user);
+		Runnable restoreSignals = SuspendGuard.install();
 		try {
 			Tui.run(screen->{
 				View view = new View(screen);
@@ -65,6 +66,7 @@ public class ScribeProvider implements EditorProvider {
 				status[0] = session[0].status();
 			});
 		} finally {
+			restoreSignals.run();
 			NativeKeyboard.reclaimTerminal(user);
 		}
 		if( session[0] != null && session[0].recovery() != null ) {
