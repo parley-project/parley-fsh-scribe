@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-11-28: shared save
+
+- Saving through a hidden file and a rename is parley-files' `FileSourceReplace` (branch atomic-replace), which `edit`'s fallback uses too, in place of Scribe's own copy. Needs that class in parley-files.
+
 ## 2026-11-28: selection, copy and paste, replace
 
 - Select with Shift and the move keys (Ctrl-A: all, Esc: drop); typing or deleting replaces or removes it.
