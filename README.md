@@ -1,0 +1,72 @@
+# parley-fsh-scribe
+
+Scribe is the full-screen text editor for [fsh](../parley-fsh)'s `edit` command. It edits a file
+**where it is**, on any file system fsh is connected to (SFTP, FTP, WebDAV, JDBC, local, ...), and
+saves it safely. It is an fsh plugin: one jar in a plugin folder.
+
+```
+parley:mx1> edit --list
+  scribe - the full-screen editor that saves in place, with a check that the file has not changed
+parley:mx1> edit --with scribe /mx1/etc/aliases
+parley:mx1> alias edit='edit --with scribe'     # to make it the one edit uses
+```
+
+Without an alias `edit` uses the first editor plugin that can run, in plugin folder order, and
+falls back to `$VISUAL`, `$EDITOR`, `vi` when none can (in a script or a pipe none can).
+
+## Installing
+
+Put `parley-fsh-scribe-VERSION-plugin.jar` (from `mvn package`) in `~/.parley/fsh/plugins` (yours) or
+`/usr/local/lib/parley/fsh/plugins` (everyone's), then start fsh again. `plugins` lists it under
+"editors". It needs the same parley-fsh as the one that has `EditorProvider` (it cannot be loaded by
+an older one: the older fsh ignores it).
+
+## Keys
+
+| key | what |
+|---|---|
+| F2 or Ctrl-O | save |
+| F10 or Ctrl-X | quit (asks about unsaved changes) |
+| Ctrl-Z / Ctrl-Y | undo / redo |
+| Ctrl-F | find (Enter on the same text finds the next) |
+| Ctrl-G | go to line |
+| Ctrl-K / Ctrl-U | cut the line / paste it above the cursor |
+| arrows, Home (twice: very start), End, PageUp, PageDown | move |
+
+Ctrl-S and Ctrl-Q also work where a terminal lets them through; most do not (they are the
+terminal's flow control), so they are not the keys on the screen.
+
+## What saving does
+
+1. The file is locked (`FileSource.tryLock`) for the moment of saving, not while you edit. If another
+   process holds a lock, nothing is written and you are told.
+2. Under the lock the file is compared with what was read: its time and size, and, for a file up to
+   1 MiB, its content. If it differs, or was made or removed, nothing is written; you choose to
+   overwrite, save under another name, reload (and lose your changes), or cancel.
+3. Where the file system replaces a file in one step (`FileSourceCapabilities.atomicReplace`), the
+   text goes to a hidden file next to it that is renamed over it, with the old file's permissions, so a
+   failure never leaves a half-written file. Otherwise it is written in place.
+4. If saving fails for any reason, your text stays on the screen and a copy is written to a file on
+   this machine, whose name is shown. Closing the terminal does the same.
+5. The file's line endings (LF or CRLF), its last line break (or the lack of one) and its byte order
+   mark are kept as they were.
+
+## What it will not open
+
+A file bigger than 16 MiB (`-Dparley.fsh.scribe.maxBytes=N` changes that), one with a NUL byte, one that
+is not UTF-8, a directory. It says why and `edit` does not fall back to another editor. (A bigger file
+needs an editor that does not hold it all in memory; this one does.)
+
+## Not yet
+
+- A character that is not on the basic plane, or is wider than one column (CJK, emoji), is drawn as
+  `?` / one column; editing it is correct, the screen is not.
+- No selection, no mouse, no search backwards, no replace.
+- Only one file per run, and a name for "save as" is a name in the same folder.
+- The file is read whole into memory.
+
+## Building
+
+`mvn package` makes `target/parley-fsh-scribe-VERSION-plugin.jar` (Lanterna included). It is built after
+parley-fsh, whose `EditorProvider` it implements (`provided` scope), and uses `Tui` from
+parley-files-viewer-tui-lanterna to start and end the full-screen session.
