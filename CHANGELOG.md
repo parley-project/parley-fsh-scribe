@@ -2,11 +2,7 @@
 
 ## 2026-11-28: Ctrl-Z
 
-- Ctrl-Z no longer puts Scribe in the background. The terminal turns it into SIGTSTP, which fsh answered by stopping the running job: Scribe went on running behind the prompt and the keys went to fsh or to Scribe. While Scribe has the terminal the signal is dropped (undo is F3), and fsh's own handler is put back when Scribe ends.
-
-## 2026-11-28: shared save
-
-- Saving through a hidden file and a rename is parley-files' `FileSourceReplace` (branch atomic-replace), which `edit`'s fallback uses too, in place of Scribe's own copy. Needs that class in parley-files.
+- Ctrl-Z undoes again, and no longer puts Scribe in the background. A Unix terminal turns the key into SIGTSTP, which fsh answered by stopping the running job: Scribe went on running behind the prompt and the keys went to fsh or to Scribe. While Scribe has the terminal it takes the signal and treats it as the key (undo, as F3 is); fsh's own handler is put back when Scribe ends. The same for Ctrl-Y, Ctrl-C and the others is not done: they still do not arrive (see the README).
 
 ## 2026-11-28: selection, copy and paste, replace
 

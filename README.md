@@ -44,6 +44,7 @@ Scribe, not in the system clipboard (a terminal program cannot reach that).
 sees them: Ctrl-S and Ctrl-Q (stop and start the output), Ctrl-C, Ctrl-Z and Ctrl-\\ (signals), and on
 some systems Ctrl-V, Ctrl-O and Ctrl-Y. Running under fsh, with Lanterna, they do not arrive. Every one of
 them that Scribe uses has a function key as well, and the function keys are what the screen shows.
+Ctrl-Z is the exception: it arrives as a signal, and Scribe takes the signal and undoes, as F3 does.
 
 ## What saving does
 

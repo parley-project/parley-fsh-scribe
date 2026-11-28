@@ -24,25 +24,26 @@ import sun.misc.Signal;
 import sun.misc.SignalHandler;
 
 /**
- * Keeps Ctrl-Z from putting Scribe in the background. On a Unix terminal the key is not a key
+ * Makes Ctrl-Z undo, and keeps it from putting Scribe in the background. On a Unix terminal the key is not a key
  * Scribe reads: the terminal turns it into SIGTSTP, and fsh answers that by stopping the running
  * job, which for an editor inside fsh's own process only moves it out of the foreground while it
  * goes on running and reading the keyboard. While Scribe has the terminal the signal is taken and
- * dropped (undo is F3); fsh's own handler is put back when Scribe ends.
+ * turned into the key it stands for, undo (as F3 is); fsh's own handler is put back when Scribe ends.
  */
-final class SuspendGuard {
+class SuspendGuard {
 
-	private SuspendGuard() {
+	protected SuspendGuard() {
 	}
 
 	/**
+	 * @param onSuspend what to do when the key is typed (called on the signal's thread)
 	 * @return what puts back the handler that was there; does nothing where there is no such
 	 * signal (Windows)
 	 */
-	static Runnable install() {
+	static Runnable install(Runnable onSuspend) {
 		try {
 			Signal tstp = new Signal("TSTP");
-			SignalHandler old = Signal.handle(tstp, s->{});
+			SignalHandler old = Signal.handle(tstp, s->onSuspend.run());
 			return ()->Signal.handle(tstp, old);
 		} catch( IllegalArgumentException | UnsupportedOperationException | LinkageError e ) {
 			return ()->{};

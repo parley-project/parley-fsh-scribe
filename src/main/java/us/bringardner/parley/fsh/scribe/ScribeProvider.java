@@ -57,10 +57,19 @@ public class ScribeProvider implements EditorProvider {
 		Session[] session = {null};
 		Object user = new Object();
 		NativeKeyboard.lendTerminal(user);
-		Runnable restoreSignals = SuspendGuard.install();
+		View[] shown = {null};
+		Runnable restoreSignals = SuspendGuard.install(()->{
+			View v = shown[0];
+			if( v != null ) {
+				// Ctrl-Z reaches a Unix terminal as a signal, not a key: it is the key it stands for
+				v.post(new com.googlecode.lanterna.input.KeyStroke('z', true, false));
+			}
+		});
 		try {
 			Tui.run(screen->{
 				View view = new View(screen);
+				view.acceptPosts();
+				shown[0] = view;
 				session[0] = new Session(stored, view);
 				view.run(session[0]);
 				status[0] = session[0].status();
