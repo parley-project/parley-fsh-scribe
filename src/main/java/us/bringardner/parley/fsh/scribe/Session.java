@@ -36,7 +36,8 @@ import us.bringardner.parley.files.FileSource;
  *
  * <pre>
  * F2 or Ctrl-O save    F10 or Ctrl-X quit    Ctrl-Z undo    Ctrl-Y redo    Ctrl-F find (Enter again: next)
- * Ctrl-G go to line    Ctrl-K cut line    Ctrl-U paste line
+ * Ctrl-G go to line    Ctrl-R replace    Ctrl-A select all    Shift with a move key selects
+ * Ctrl-K cut (the selection, else the line)    Ctrl-C copy    Ctrl-U or Ctrl-V paste    Esc drop the selection
  * </pre>
  * Ctrl-S and Ctrl-Q also save and quit where a terminal lets them through: most don't, because they
  * are the terminal's own flow control (stop and start the output) and never reach the program.
@@ -50,6 +51,8 @@ public class Session {
 	private String lastFind = "";
 	private String message = "";
 	private boolean haveClip;
+	/** what was cut or copied is a whole line (no selection was there) */
+	private boolean clipIsLine;
 	/** where a copy of the text was put, when it could not be saved */
 	private File recovery;
 
@@ -114,28 +117,39 @@ public class Session {
 			doc.deleteForward();
 			break;
 		case ArrowLeft:
+			move(key);
 			doc.left();
 			break;
 		case ArrowRight:
+			move(key);
 			doc.right();
 			break;
 		case ArrowUp:
+			move(key);
 			doc.up(1);
 			break;
 		case ArrowDown:
+			move(key);
 			doc.down(1);
 			break;
 		case PageUp:
+			move(key);
 			doc.up(page);
 			break;
 		case PageDown:
+			move(key);
 			doc.down(page);
 			break;
 		case Home:
+			move(key);
 			doc.home();
 			break;
 		case End:
+			move(key);
 			doc.end();
+			break;
+		case Escape:
+			doc.clearSelection();
 			break;
 		case F2:
 			save();
@@ -152,6 +166,15 @@ public class Session {
 			break;
 		}
 		return true;
+	}
+
+	/** a move with Shift held extends the selection; any other move drops it */
+	private void move(KeyStroke key) {
+		if( key.isShiftDown() ) {
+			doc.mark();
+		} else {
+			doc.clearSelection();
+		}
 	}
 
 	/** how many lines a page is: the view says */
@@ -187,11 +210,20 @@ public class Session {
 			goTo();
 			break;
 		case 'k':
-			clipboard = doc.cutLine(doc.row());
-			haveClip = true;
+			cut();
+			break;
+		case 'c':
+			copy();
 			break;
 		case 'u':
+		case 'v':
 			paste();
+			break;
+		case 'a':
+			doc.selectAll();
+			break;
+		case 'r':
+			replace();
 			break;
 		default:
 			break;
@@ -199,16 +231,95 @@ public class Session {
 		return true;
 	}
 
+	/** Take away the selection (or, with none, the line) and keep it to paste. */
+	private void cut() {
+		if( doc.hasSelection() ) {
+			clipboard = doc.selectedText();
+			clipIsLine = false;
+			doc.deleteSelection();
+		} else {
+			clipboard = doc.cutLine(doc.row());
+			clipIsLine = true;
+		}
+		haveClip = true;
+	}
+
+	/** Keep the selection (or, with none, the line) to paste. */
+	private void copy() {
+		if( doc.hasSelection() ) {
+			clipboard = doc.selectedText();
+			clipIsLine = false;
+		} else {
+			clipboard = doc.line(doc.row());
+			clipIsLine = true;
+		}
+		haveClip = true;
+		message = "Copied";
+	}
+
+	/** Put what was cut or copied at the cursor; a whole line goes above the cursor's line. */
 	private void paste() {
 		if( !haveClip ) {
-			message = "Nothing cut";
+			message = "Nothing cut or copied";
 			return;
 		}
-		int r = doc.row();
-		int c = doc.col();
-		doc.moveTo(r, 0);
-		doc.insert(clipboard+"\n");
-		doc.moveTo(r+1, c);
+		if( clipIsLine && !doc.hasSelection() ) {
+			int r = doc.row();
+			int c = doc.col();
+			doc.moveTo(r, 0);
+			doc.insert(clipboard+"\n");
+			doc.moveTo(r+1, c);
+		} else {
+			doc.insert(clipboard);
+		}
+	}
+
+	/**
+	 * Replace text from the cursor to the end: each match is selected and you say yes, no, all of the
+	 * rest, or stop. Everything one Ctrl-R replaces is one undo.
+	 */
+	private void replace() {
+		String what = prompter.ask("Replace", lastFind);
+		if( what == null || what.isEmpty() ) {
+			return;
+		}
+		lastFind = what;
+		String with = prompter.ask("Replace \""+what+"\" with", "");
+		if( with == null ) {
+			return;
+		}
+		doc.clearSelection();
+		int done = 0;
+		boolean all = false;
+		doc.beginGroup();
+		try {
+			for(;;) {
+				int[] at = doc.findForward(what);
+				if( at == null ) {
+					break;
+				}
+				doc.select(at[0], at[1], at[0], at[1]+what.length());
+				if( !all ) {
+					char c = prompter.choose("Replace this one? [y]es [n]o [a]ll the rest [c]ancel", "ynac");
+					if( c == 'n' ) {
+						doc.clearSelection();
+						doc.moveTo(at[0], at[1]+what.length());
+						continue;
+					}
+					if( c == 'a' ) {
+						all = true;
+					} else if( c != 'y' ) {
+						doc.clearSelection();
+						break;
+					}
+				}
+				doc.insert(with);
+				done++;
+			}
+		} finally {
+			doc.endGroup();
+		}
+		message = done == 0 ? "Nothing replaced" : "Replaced "+done+(done == 1 ? " match" : " matches");
 	}
 
 	private void find() {
@@ -217,6 +328,7 @@ public class Session {
 			return;
 		}
 		lastFind = what;
+		doc.clearSelection();
 		if( !doc.find(what) ) {
 			message = "Not found: "+what;
 		}
@@ -228,6 +340,7 @@ public class Session {
 			return;
 		}
 		try {
+			doc.clearSelection();
 			doc.moveTo(Integer.parseInt(n.trim())-1, 0);
 		} catch( NumberFormatException e ) {
 			message = "Not a line number: "+n;

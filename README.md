@@ -30,8 +30,17 @@ an older one: the older fsh ignores it).
 | Ctrl-Z / Ctrl-Y | undo / redo |
 | Ctrl-F | find (Enter on the same text finds the next) |
 | Ctrl-G | go to line |
-| Ctrl-K / Ctrl-U | cut the line / paste it above the cursor |
+| Ctrl-R | replace: asks for the text and what to put, then for each match from the cursor on: yes, no, all the rest, or stop (one undo for the lot) |
+| Shift with arrows, Home, End, PageUp, PageDown | select (Esc drops the selection); Ctrl-A selects all |
+| Ctrl-K | cut the selection, or the line if nothing is selected |
+| Ctrl-C | copy the selection, or the line |
+| Ctrl-U or Ctrl-V | paste (a line cut or copied with nothing selected goes above the cursor's line) |
 | arrows, Home (twice: very start), End, PageUp, PageDown | move |
+
+Typing, Backspace or Delete with a selection replaces or removes it. What is cut or copied is kept in
+Scribe, not in the system clipboard (a terminal program cannot reach that). Ctrl-V and Ctrl-O can be
+taken by some terminals before the program sees them: F2 saves where Ctrl-O does not arrive, and
+Ctrl-U pastes where Ctrl-V does not.
 
 Ctrl-S and Ctrl-Q also work where a terminal lets them through; most do not (they are the
 terminal's flow control), so they are not the keys on the screen.
@@ -61,7 +70,8 @@ needs an editor that does not hold it all in memory; this one does.)
 
 - A character that is not on the basic plane, or is wider than one column (CJK, emoji), is drawn as
   `?` / one column; editing it is correct, the screen is not.
-- No selection, no mouse, no search backwards, no replace.
+- No mouse, no search backwards, no replace of a match that runs over a line break, no system clipboard.
+- Replace works from the cursor to the end of the text, not round again.
 - Only one file per run, and a name for "save as" is a name in the same folder.
 - The file is read whole into memory.
 

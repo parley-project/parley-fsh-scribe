@@ -22,6 +22,7 @@ package us.bringardner.parley.fsh.scribe;
 
 import java.io.IOException;
 
+import com.googlecode.lanterna.SGR;
 import com.googlecode.lanterna.TerminalPosition;
 import com.googlecode.lanterna.TerminalSize;
 import com.googlecode.lanterna.TextCharacter;
@@ -116,16 +117,40 @@ public class View implements Prompter {
 				g.putString(0, y+1, s.substring(left, Math.min(s.length(), left+cols)));
 			}
 		}
+		highlight(doc, top, height, left, cols);
 		bar(g, 0, cols, title(doc, cols));
 		if( prompt != null ) {
 			bar(g, rows-1, cols, prompt);
 			screen.setCursorPosition(new TerminalPosition(Math.min(cols-1, promptCursor), rows-1));
 		} else {
 			String m = session.message();
-			bar(g, rows-1, cols, m.isEmpty() ? "^O Save  ^X Quit  ^Z Undo  ^Y Redo  ^F Find  ^G Go to  ^K Cut line  ^U Paste" : m);
+			bar(g, rows-1, cols, m.isEmpty() ? "^O Save ^X Quit ^Z Undo ^F Find ^R Replace ^G Go to ^A All ^K Cut ^C Copy ^U Paste" : m);
 			screen.setCursorPosition(new TerminalPosition(curCol-left, doc.row()-top+1));
 		}
 		screen.refresh();
+	}
+
+	/** the selected text is drawn in reverse */
+	private void highlight(Document doc, int top, int height, int left, int cols) {
+		int[] a = doc.selectionStart();
+		if( a == null ) {
+			return;
+		}
+		int[] b = doc.selectionEnd();
+		for(int y = 0; y < height && top+y < doc.lineCount(); y++) {
+			int r = top+y;
+			if( r < a[0] || r > b[0] ) {
+				continue;
+			}
+			String line = doc.line(r);
+			int from = displayCol(line, r == a[0] ? a[1] : 0);
+			// a selected line break shows as one more blank
+			int to = r == b[0] ? displayCol(line, b[1]) : displayCol(line, line.length())+1;
+			for(int x = Math.max(from, left); x < Math.min(to, left+cols); x++) {
+				TextCharacter c = screen.getBackCharacter(x-left, y+1);
+				screen.setCharacter(x-left, y+1, c.withModifier(SGR.REVERSE));
+			}
+		}
 	}
 
 	/** the file's name on the left (its start cut off if it is long) and what matters about it on the right */

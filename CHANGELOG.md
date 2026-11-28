@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-11-28: selection, copy and paste, replace
+
+- Select with Shift and the move keys (Ctrl-A: all, Esc: drop); typing or deleting replaces or removes it.
+- Cut (Ctrl-K), copy (Ctrl-C) and paste (Ctrl-U or Ctrl-V); with nothing selected they work on the line.
+- Replace (Ctrl-R): yes, no, all the rest or stop on each match; one undo for the whole command.
+
 ## 2026-11-28: first version
 
 - Scribe, an `EditorProvider` for fsh's `edit` (edit --with scribe): a full-screen editor on Lanterna that

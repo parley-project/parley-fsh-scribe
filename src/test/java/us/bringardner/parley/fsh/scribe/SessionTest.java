@@ -282,4 +282,99 @@ public class SessionTest {
 		}
 		assertEquals(1, s.status());
 	}
+
+	private static KeyStroke shift(KeyType t) {
+		return new KeyStroke(t, false, false, true);
+	}
+
+	@Test
+	public void shiftMovesSelectAndCopyCutPasteWork() throws IOException {
+		Session s = open("a.txt", "one two\n");
+		s.handle(shift(KeyType.ArrowRight));
+		s.handle(shift(KeyType.ArrowRight));
+		s.handle(shift(KeyType.ArrowRight));
+		assertEquals("one", s.document().selectedText());
+		ctrl(s, 'c');
+		s.handle(new KeyStroke(KeyType.End));
+		assertFalse(s.document().hasSelection());
+		ctrl(s, 'v');
+		assertEquals("one twoone", s.document().text());
+		// cut a selection, paste it back at the start
+		s.document().select(0, 3, 0, 7);
+		ctrl(s, 'k');
+		assertEquals("oneone", s.document().text());
+		s.document().moveTo(0, 0);
+		ctrl(s, 'u');
+		assertEquals(" twooneone", s.document().text());
+	}
+
+	@Test
+	public void copyOfNothingSelectedTakesTheLineAndPastesItAbove() throws IOException {
+		Session s = open("a.txt", "a\nb\n");
+		s.document().moveTo(1, 0);
+		ctrl(s, 'c');
+		s.document().moveTo(0, 0);
+		ctrl(s, 'u');
+		assertEquals("b\na\nb", s.document().text());
+	}
+
+	@Test
+	public void pasteWithNothingKeptSaysSo() throws IOException {
+		Session s = open("a.txt", "a\n");
+		ctrl(s, 'u');
+		assertEquals("a", s.document().text());
+		assertTrue(s.message().startsWith("Nothing"));
+	}
+
+	@Test
+	public void ctrlASelectsAllAndEscapeDropsIt() throws IOException {
+		Session s = open("a.txt", "a\nb\n");
+		ctrl(s, 'a');
+		assertEquals("a\nb", s.document().selectedText());
+		s.handle(new KeyStroke(KeyType.Escape));
+		assertFalse(s.document().hasSelection());
+	}
+
+	@Test
+	public void replaceAsksOnEachMatchAndIsOneUndo() throws IOException {
+		Session s = open("a.txt", "cat cat\ncat dog cat\n");
+		answers.lines.add("cat");
+		answers.lines.add("bird");
+		answers.keys.add('n');
+		answers.keys.add('y');
+		answers.keys.add('a');
+		ctrl(s, 'r');
+		assertEquals("cat bird\nbird dog bird", s.document().text());
+		assertEquals("Replaced 3 matches", s.message());
+		assertTrue(s.document().undo());
+		// everything the one command replaced is one undo
+		assertEquals("cat cat\ncat dog cat", s.document().text());
+	}
+
+	@Test
+	public void replaceCanBeCancelledAndDeletesWithAnEmptyReplacement() throws IOException {
+		Session s = open("a.txt", "x-x-x\n");
+		answers.lines.add("x");
+		answers.lines.add("");
+		answers.keys.add('c');
+		ctrl(s, 'r');
+		assertEquals("x-x-x", s.document().text());
+		assertEquals("Nothing replaced", s.message());
+		s.document().moveTo(0, 0);
+		answers.lines.add("x");
+		answers.lines.add("");
+		answers.keys.add('a');
+		ctrl(s, 'r');
+		assertEquals("--", s.document().text());
+	}
+
+	@Test
+	public void replaceOfTextThatIsNotThereSaysNothingReplaced() throws IOException {
+		Session s = open("a.txt", "abc\n");
+		answers.lines.add("zzz");
+		answers.lines.add("y");
+		ctrl(s, 'r');
+		assertEquals("Nothing replaced", s.message());
+		assertEquals("abc", s.document().text());
+	}
 }

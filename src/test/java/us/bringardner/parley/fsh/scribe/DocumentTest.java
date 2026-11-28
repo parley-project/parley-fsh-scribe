@@ -145,4 +145,77 @@ public class DocumentTest {
 		d.moveTo(0, 1);
 		assertEquals("\t", d.indentOfLine());
 	}
+
+	@Test
+	public void typingOverASelectionReplacesItAndOneUndoRestoresIt() {
+		Document d = new Document("hello big world");
+		d.select(0, 6, 0, 9);
+		assertTrue(d.hasSelection());
+		assertEquals("big", d.selectedText());
+		d.insert("small");
+		assertEquals("hello small world", d.text());
+		assertFalse(d.hasSelection());
+		assertTrue(d.undo());
+		assertEquals("hello big world", d.text());
+		assertTrue(d.redo());
+		assertEquals("hello small world", d.text());
+	}
+
+	@Test
+	public void aSelectionCanRunBackwardsAndOverLines() {
+		Document d = new Document("one\ntwo\nthree");
+		d.select(2, 2, 0, 1);
+		assertEquals("ne\ntwo\nth", d.selectedText());
+		assertArrayEquals(new int[] {0, 1}, d.selectionStart());
+		assertArrayEquals(new int[] {2, 2}, d.selectionEnd());
+		d.backspace();
+		assertEquals("oree", d.text());
+		assertFalse(d.hasSelection());
+		d.undo();
+		assertEquals("one\ntwo\nthree", d.text());
+	}
+
+	@Test
+	public void markAndMovesMakeASelectionAndSelectAllTakesTheLot() {
+		Document d = new Document("ab\ncd");
+		d.moveTo(0, 1);
+		d.mark();
+		d.down(1);
+		assertEquals("b\nc", d.selectedText());
+		d.clearSelection();
+		assertEquals("", d.selectedText());
+		d.selectAll();
+		assertEquals("ab\ncd", d.selectedText());
+		d.deleteForward();
+		assertEquals("", d.text());
+		assertTrue(d.undo());
+		assertEquals("ab\ncd", d.text());
+	}
+
+	@Test
+	public void changesInAGroupAreUndoneTogether() {
+		Document d = new Document("a b a");
+		d.moveTo(0, 0);
+		d.beginGroup();
+		d.select(0, 0, 0, 1);
+		d.insert("X");
+		d.select(0, 4, 0, 5);
+		d.insert("X");
+		d.endGroup();
+		assertEquals("X b X", d.text());
+		assertTrue(d.undo());
+		assertEquals("a b a", d.text());
+		assertFalse(d.undo());
+		assertTrue(d.redo());
+		assertEquals("X b X", d.text());
+	}
+
+	@Test
+	public void findForwardStopsAtTheEnd() {
+		Document d = new Document("ab ab\nab");
+		d.moveTo(0, 1);
+		assertArrayEquals(new int[] {0, 3}, d.findForward("ab"));
+		d.moveTo(1, 1);
+		assertNull(d.findForward("ab"));
+	}
 }

@@ -139,4 +139,28 @@ public class ViewTest {
 		assertTrue(rows[0].contains("[new file]"), rows[0]);
 		assertFalse(new File(dir, "new.txt").exists());
 	}
+
+	@Test
+	public void theSelectionIsDrawnInReverse() throws IOException {
+		Files.write(new File(dir, "s.txt").toPath(), "abcdef\n".getBytes(StandardCharsets.UTF_8));
+		DefaultVirtualTerminal terminal = new DefaultVirtualTerminal(new TerminalSize(40, 6));
+		terminal.addInput(new KeyStroke(KeyType.ArrowRight));
+		terminal.addInput(new KeyStroke(KeyType.ArrowRight, false, false, true));
+		terminal.addInput(new KeyStroke(KeyType.ArrowRight, false, false, true));
+		terminal.addInput(ctrl('x'));
+		Screen screen = new TerminalScreen(terminal);
+		screen.startScreen();
+		try {
+			View view = new View(screen);
+			Session session = new Session(Stored.read(FileSource.of(new File(dir, "s.txt"))), view);
+			org.junit.jupiter.api.Assertions.assertTimeoutPreemptively(Duration.ofSeconds(20), ()->view.run(session));
+			assertEquals("bc", session.document().selectedText());
+			assertFalse(screen.getFrontCharacter(new TerminalPosition(0, 1)).getModifiers().contains(com.googlecode.lanterna.SGR.REVERSE));
+			assertTrue(screen.getFrontCharacter(new TerminalPosition(1, 1)).getModifiers().contains(com.googlecode.lanterna.SGR.REVERSE));
+			assertTrue(screen.getFrontCharacter(new TerminalPosition(2, 1)).getModifiers().contains(com.googlecode.lanterna.SGR.REVERSE));
+			assertFalse(screen.getFrontCharacter(new TerminalPosition(3, 1)).getModifiers().contains(com.googlecode.lanterna.SGR.REVERSE));
+		} finally {
+			screen.stopScreen();
+		}
+	}
 }

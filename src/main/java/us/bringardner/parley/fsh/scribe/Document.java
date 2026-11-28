@@ -36,12 +36,15 @@ public class Document {
 		final int col;
 		final String removed;
 		final String inserted;
+		/** changes with the same group other than 0 are undone and redone together */
+		final int group;
 
-		Change(int row, int col, String removed, String inserted) {
+		Change(int row, int col, String removed, String inserted, int group) {
 			this.row = row;
 			this.col = col;
 			this.removed = removed;
 			this.inserted = inserted;
+			this.group = group;
 		}
 	}
 
@@ -56,6 +59,12 @@ public class Document {
 	private int col;
 	/** the column the cursor goes back to when it moves through a shorter line */
 	private int wantedCol;
+	/** the other end of the selection (the cursor is one end), or -1 when nothing is selected */
+	private int anchorRow = -1;
+	private int anchorCol;
+	private int group;
+	private int nextGroup = 1;
+	private int depth;
 
 	public Document() {
 		lines.add("");
@@ -109,13 +118,23 @@ public class Document {
 
 	/** Type text at the cursor (it may hold \n). */
 	public void insert(String text) {
+		if( hasSelection() ) {
+			beginGroup();
+			try {
+				deleteSelection();
+				insert(text);
+			} finally {
+				endGroup();
+			}
+			return;
+		}
 		if( text.isEmpty() ) {
 			return;
 		}
 		boolean joins = coalesce && text.indexOf('\n') < 0 && !undo.isEmpty() && continues(undo.get(undo.size()-1));
 		if( joins ) {
 			Change last = undo.remove(undo.size()-1);
-			Change merged = new Change(last.row, last.col, "", last.inserted+text);
+			Change merged = new Change(last.row, last.col, "", last.inserted+text, 0);
 			apply(row, col, row, col, text, false);
 			undo.add(merged);
 		} else {
@@ -131,6 +150,9 @@ public class Document {
 
 	/** Take away the character before the cursor (the end of the previous line at column 0). */
 	public void backspace() {
+		if( deleteSelection() ) {
+			return;
+		}
 		if( col > 0 ) {
 			apply(row, col-1, row, col, "", true);
 		} else if( row > 0 ) {
@@ -141,6 +163,9 @@ public class Document {
 
 	/** Take away the character at the cursor (the line break at the end of a line). */
 	public void deleteForward() {
+		if( deleteSelection() ) {
+			return;
+		}
 		if( col < lines.get(row).length() ) {
 			apply(row, col, row, col+1, "", true);
 		} else if( row < lines.size()-1 ) {
@@ -182,7 +207,7 @@ public class Document {
 			if( cleanMark > undo.size() ) {
 				cleanMark = -1;
 			}
-			undo.add(new Change(r1, c1, removed, text));
+			undo.add(new Change(r1, c1, removed, text, group));
 			redo.clear();
 		}
 	}
@@ -212,9 +237,13 @@ public class Document {
 		if( undo.isEmpty() ) {
 			return false;
 		}
-		Change c = undo.remove(undo.size()-1);
-		redo.add(c);
-		revert(c);
+		clearSelection();
+		int g = undo.get(undo.size()-1).group;
+		do {
+			Change c = undo.remove(undo.size()-1);
+			redo.add(c);
+			revert(c);
+		} while( g != 0 && !undo.isEmpty() && undo.get(undo.size()-1).group == g );
 		coalesce = false;
 		return true;
 	}
@@ -223,12 +252,32 @@ public class Document {
 		if( redo.isEmpty() ) {
 			return false;
 		}
-		Change c = redo.remove(redo.size()-1);
-		undo.add(c);
-		int[] end = endOf(c.row, c.col, c.removed);
-		replace(c.row, c.col, end[0], end[1], c.inserted);
+		clearSelection();
+		int g = redo.get(redo.size()-1).group;
+		do {
+			Change c = redo.remove(redo.size()-1);
+			undo.add(c);
+			int[] end = endOf(c.row, c.col, c.removed);
+			replace(c.row, c.col, end[0], end[1], c.inserted);
+		} while( g != 0 && !redo.isEmpty() && redo.get(redo.size()-1).group == g );
 		coalesce = false;
 		return true;
+	}
+
+	/** The changes made until {@link #endGroup} are undone, and redone, as one. */
+	public void beginGroup() {
+		if( depth++ == 0 ) {
+			group = nextGroup++;
+		}
+		coalesce = false;
+	}
+
+	/** Ends the group the matching {@link #beginGroup} began (groups may be nested: the outer one counts). */
+	public void endGroup() {
+		if( depth > 0 && --depth == 0 ) {
+			group = 0;
+		}
+		coalesce = false;
 	}
 
 	private void revert(Change c) {
@@ -336,12 +385,103 @@ public class Document {
 		return s.substring(0, Math.min(i, col));
 	}
 
+	// ------------------------------------------------------------------ selecting
+
+	public boolean hasSelection() {
+		return anchorRow >= 0 && (anchorRow != row || anchorCol != col);
+	}
+
+	/** Start (or go on with) a selection at the cursor: the moves that follow extend it. */
+	public void mark() {
+		if( anchorRow < 0 ) {
+			anchorRow = row;
+			anchorCol = col;
+		}
+	}
+
+	public void clearSelection() {
+		anchorRow = -1;
+	}
+
+	/** Select from one position to another; the cursor goes to the second. */
+	public void select(int r1, int c1, int r2, int c2) {
+		moveTo(r1, c1);
+		anchorRow = row;
+		anchorCol = col;
+		moveTo(r2, c2);
+	}
+
+	public void selectAll() {
+		select(0, 0, lines.size()-1, lines.get(lines.size()-1).length());
+	}
+
+	/** where the selection starts: {row, col}, the earlier end; null if nothing is selected */
+	public int[] selectionStart() {
+		if( !hasSelection() ) {
+			return null;
+		}
+		return before(anchorRow, anchorCol, row, col) ? new int[] {anchorRow, anchorCol} : new int[] {row, col};
+	}
+
+	/** where the selection ends: {row, col}, the later end; null if nothing is selected */
+	public int[] selectionEnd() {
+		if( !hasSelection() ) {
+			return null;
+		}
+		return before(anchorRow, anchorCol, row, col) ? new int[] {row, col} : new int[] {anchorRow, anchorCol};
+	}
+
+	private static boolean before(int r1, int c1, int r2, int c2) {
+		return r1 < r2 || (r1 == r2 && c1 <= c2);
+	}
+
+	/** the selected text, with \n between lines; empty if nothing is selected */
+	public String selectedText() {
+		int[] a = selectionStart();
+		if( a == null ) {
+			return "";
+		}
+		int[] b = selectionEnd();
+		return slice(a[0], a[1], b[0], b[1]);
+	}
+
+	/** Take away the selected text. @return false if nothing was selected */
+	public boolean deleteSelection() {
+		int[] a = selectionStart();
+		if( a == null ) {
+			clearSelection();
+			return false;
+		}
+		int[] b = selectionEnd();
+		clearSelection();
+		apply(a[0], a[1], b[0], b[1], "", true);
+		coalesce = false;
+		return true;
+	}
+
 	// ------------------------------------------------------------------ searching
 
 	/**
 	 * Find text, looking from the cursor on and round to the start again.
 	 * @return true if it was found; the cursor is then after it
 	 */
+	/**
+	 * Where text is, looking from the cursor on to the end (not round again).
+	 * @return {row, col} of the start of the match, or null
+	 */
+	public int[] findForward(String what) {
+		if( what.isEmpty() ) {
+			return null;
+		}
+		for(int r = row; r < lines.size(); r++) {
+			int at = lines.get(r).indexOf(what, r == row ? col : 0);
+			if( at >= 0 ) {
+				return new int[] {r, at};
+			}
+		}
+		return null;
+	}
+
 	public boolean find(String what) {
 		if( what.isEmpty() ) {
 			return false;
