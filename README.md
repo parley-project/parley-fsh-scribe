@@ -27,23 +27,23 @@ an older one: the older fsh ignores it).
 |---|---|
 | F2 or Ctrl-O | save |
 | F10 or Ctrl-X | quit (asks about unsaved changes) |
-| Ctrl-Z / Ctrl-Y | undo / redo |
+| F3 or Ctrl-Z / F4 or Ctrl-Y | undo / redo |
 | Ctrl-F | find (Enter on the same text finds the next) |
 | Ctrl-G | go to line |
 | Ctrl-R | replace: asks for the text and what to put, then for each match from the cursor on: yes, no, all the rest, or stop (one undo for the lot) |
 | Shift with arrows, Home, End, PageUp, PageDown | select (Esc drops the selection); Ctrl-A selects all |
 | Ctrl-K | cut the selection, or the line if nothing is selected |
-| Ctrl-C | copy the selection, or the line |
-| Ctrl-U or Ctrl-V | paste (a line cut or copied with nothing selected goes above the cursor's line) |
+| F5 or Ctrl-C | copy the selection, or the line |
+| F6, Ctrl-U or Ctrl-V | paste (a line cut or copied with nothing selected goes above the cursor's line) |
 | arrows, Home (twice: very start), End, PageUp, PageDown | move |
 
 Typing, Backspace or Delete with a selection replaces or removes it. What is cut or copied is kept in
-Scribe, not in the system clipboard (a terminal program cannot reach that). Ctrl-V and Ctrl-O can be
-taken by some terminals before the program sees them: F2 saves where Ctrl-O does not arrive, and
-Ctrl-U pastes where Ctrl-V does not.
+Scribe, not in the system clipboard (a terminal program cannot reach that).
 
-Ctrl-S and Ctrl-Q also work where a terminal lets them through; most do not (they are the
-terminal's flow control), so they are not the keys on the screen.
+**Why the function keys.** On a Unix terminal the terminal itself takes some keys before the program
+sees them: Ctrl-S and Ctrl-Q (stop and start the output), Ctrl-C, Ctrl-Z and Ctrl-\\ (signals), and on
+some systems Ctrl-V, Ctrl-O and Ctrl-Y. Running under fsh, with Lanterna, they do not arrive. Every one of
+them that Scribe uses has a function key as well, and the function keys are what the screen shows.
 
 ## What saving does
 

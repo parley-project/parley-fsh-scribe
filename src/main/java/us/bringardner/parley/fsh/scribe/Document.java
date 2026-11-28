@@ -110,6 +110,12 @@ public class Document {
 
 	/** Put the cursor at a position, held inside the text. */
 	public void moveTo(int r, int c) {
+		clearSelection();
+		place(r, c);
+	}
+
+	/** Put the cursor at a position, held inside the text, and leave the selection as it is. */
+	private void place(int r, int c) {
 		row = Math.max(0, Math.min(r, lines.size()-1));
 		col = Math.max(0, Math.min(c, lines.get(row).length()));
 		wantedCol = col;
@@ -405,10 +411,10 @@ public class Document {
 
 	/** Select from one position to another; the cursor goes to the second. */
 	public void select(int r1, int c1, int r2, int c2) {
-		moveTo(r1, c1);
+		place(r1, c1);
 		anchorRow = row;
 		anchorCol = col;
-		moveTo(r2, c2);
+		place(r2, c2);
 	}
 
 	public void selectAll() {

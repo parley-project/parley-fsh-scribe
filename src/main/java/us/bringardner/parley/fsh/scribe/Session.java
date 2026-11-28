@@ -35,12 +35,13 @@ import us.bringardner.parley.files.FileSource;
  * and asks through a {@link Prompter}, so it can be run without a screen.
  *
  * <pre>
- * F2 or Ctrl-O save    F10 or Ctrl-X quit    Ctrl-Z undo    Ctrl-Y redo    Ctrl-F find (Enter again: next)
+ * F2 or Ctrl-O save    F10 or Ctrl-X quit    F3 or Ctrl-Z undo    F4 or Ctrl-Y redo    Ctrl-F find (Enter again: next)
  * Ctrl-G go to line    Ctrl-R replace    Ctrl-A select all    Shift with a move key selects
- * Ctrl-K cut (the selection, else the line)    Ctrl-C copy    Ctrl-U or Ctrl-V paste    Esc drop the selection
+ * Ctrl-K cut (the selection, else the line)    F5 or Ctrl-C copy    F6, Ctrl-U or Ctrl-V paste    Esc drop the selection
  * </pre>
- * Ctrl-S and Ctrl-Q also save and quit where a terminal lets them through: most don't, because they
- * are the terminal's own flow control (stop and start the output) and never reach the program.
+ * Some keys never reach a program on a Unix terminal, because the terminal takes them first: Ctrl-S and
+ * Ctrl-Q (stop and start the output), Ctrl-C, Ctrl-Z and Ctrl-\\ (signals), and on some systems Ctrl-V,
+ * Ctrl-O and Ctrl-Y. Each of them that Scribe uses has a function key too, and those are the ones shown.
  */
 public class Session {
 
@@ -153,6 +154,18 @@ public class Session {
 			break;
 		case F2:
 			save();
+			break;
+		case F3:
+			control('z');
+			break;
+		case F4:
+			control('y');
+			break;
+		case F5:
+			copy();
+			break;
+		case F6:
+			paste();
 			break;
 		case F10:
 			return !quit();

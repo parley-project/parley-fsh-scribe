@@ -124,7 +124,7 @@ public class View implements Prompter {
 			screen.setCursorPosition(new TerminalPosition(Math.min(cols-1, promptCursor), rows-1));
 		} else {
 			String m = session.message();
-			bar(g, rows-1, cols, m.isEmpty() ? "^O Save ^X Quit ^Z Undo ^F Find ^R Replace ^G Go to ^A All ^K Cut ^C Copy ^U Paste" : m);
+			bar(g, rows-1, cols, m.isEmpty() ? "F2 Save F10 Quit F3 Undo F4 Redo ^F Find ^R Replace ^G Go to ^A All ^K Cut F5 Copy ^U Paste" : m);
 			screen.setCursorPosition(new TerminalPosition(curCol-left, doc.row()-top+1));
 		}
 		screen.refresh();

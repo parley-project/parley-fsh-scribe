@@ -377,4 +377,20 @@ public class SessionTest {
 		assertEquals("Nothing replaced", s.message());
 		assertEquals("abc", s.document().text());
 	}
+
+	@Test
+	public void theFunctionKeysUndoRedoCopyAndPaste() throws IOException {
+		Session s = open("a.txt", "one\n");
+		type(s, "ab");
+		assertEquals("abone", s.document().text());
+		s.handle(new KeyStroke(KeyType.F3));
+		assertEquals("one", s.document().text());
+		s.handle(new KeyStroke(KeyType.F4));
+		assertEquals("abone", s.document().text());
+		s.document().select(0, 0, 0, 2);
+		s.handle(new KeyStroke(KeyType.F5));
+		s.document().moveTo(0, 5);
+		s.handle(new KeyStroke(KeyType.F6));
+		assertEquals("aboneab", s.document().text());
+	}
 }
