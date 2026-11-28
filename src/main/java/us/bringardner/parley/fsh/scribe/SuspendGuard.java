@@ -30,7 +30,7 @@ import sun.misc.SignalHandler;
  * goes on running and reading the keyboard. While Scribe has the terminal the signal is taken and
  * turned into the key it stands for, undo (as F3 is); fsh's own handler is put back when Scribe ends.
  */
-class SuspendGuard {
+public class SuspendGuard {
 
 	protected SuspendGuard() {
 	}
@@ -40,7 +40,7 @@ class SuspendGuard {
 	 * @return what puts back the handler that was there; does nothing where there is no such
 	 * signal (Windows)
 	 */
-	static Runnable install(Runnable onSuspend) {
+	public static Runnable install(Runnable onSuspend) {
 		try {
 			Signal tstp = new Signal("TSTP");
 			SignalHandler old = Signal.handle(tstp, s->onSuspend.run());
