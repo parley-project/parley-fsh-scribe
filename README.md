@@ -16,8 +16,9 @@ falls back to `$VISUAL`, `$EDITOR`, `vi` when none can (in a script or a pipe no
 
 ## Installing
 
-Put `parley-fsh-scribe-VERSION-plugin.jar` (from `mvn package`) in `~/.parley/fsh/plugins` (yours) or
-`/usr/local/lib/parley/fsh/plugins` (everyone's), then start fsh again. `plugins` lists it under
+`mvn package` copies the plugin jar to `~/.parley/fsh/plugins` (yours) as `parley-fsh-scribe.jar`; start
+fsh again. (`-Dparley.fsh.plugins.skipInstall=true` turns the copy off (CI, release builds); `-Dparley.fsh.plugins.dir=DIR` copies somewhere else.) For everyone, put `target/parley-fsh-scribe-VERSION-plugin.jar` in
+`/usr/local/lib/parley/fsh/plugins`. `plugins` lists it under
 "editors". It needs the same parley-fsh as the one that has `EditorProvider` (it cannot be loaded by
 an older one: the older fsh ignores it).
 

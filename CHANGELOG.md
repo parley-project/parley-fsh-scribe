@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-11-28: the build installs the plugin
+
+- `mvn package` copies the `-plugin` jar to `~/.parley/fsh/plugins` as `parley-fsh-scribe.jar` (the copy step is in parley-parent). `-Dparley.fsh.plugins.skipInstall=true` turns the copy off (CI, release builds); `-Dparley.fsh.plugins.dir=DIR` copies somewhere else.
+
 ## 2026-11-28: Ctrl keys, not function keys
 
 - The key bar shows the Ctrl keys again (^O Save, ^X Quit, ^Z Undo, ^Y Redo, ^C Copy, ^U Paste), not F2, F10, F3, F4 and F5: the function keys are not the same on every system (on a Mac they are often the media keys). While Scribe runs it asks the terminal to pass Ctrl-S, Ctrl-Q, Ctrl-C, Ctrl-Z, Ctrl-Y and Ctrl-V on (`stty -isig -ixon -iexten`, after Lanterna has set the terminal up) and gives the terminal back as it was before Lanterna puts it right. The function keys still work. Where `stty` can't run, Ctrl-Z still undoes (the signal is taken) and the rest have their function keys.
