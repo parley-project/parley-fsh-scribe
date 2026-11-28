@@ -68,11 +68,18 @@ public class ScribeProvider implements EditorProvider {
 		try {
 			Tui.run(screen->{
 				View view = new View(screen);
-				view.acceptPosts();
-				shown[0] = view;
-				session[0] = new Session(stored, view);
-				view.run(session[0]);
-				status[0] = session[0].status();
+				// the terminal's own keys are taken after Lanterna has set the terminal up and given
+				// back before it puts the terminal as it found it
+				Runnable restoreTty = TtyKeys.take();
+				try {
+					view.acceptPosts();
+					shown[0] = view;
+					session[0] = new Session(stored, view);
+					view.run(session[0]);
+					status[0] = session[0].status();
+				} finally {
+					restoreTty.run();
+				}
 			});
 		} finally {
 			restoreSignals.run();

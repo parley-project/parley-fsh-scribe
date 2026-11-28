@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-11-28: Ctrl keys, not function keys
+
+- The key bar shows the Ctrl keys again (^O Save, ^X Quit, ^Z Undo, ^Y Redo, ^C Copy, ^U Paste), not F2, F10, F3, F4 and F5: the function keys are not the same on every system (on a Mac they are often the media keys). While Scribe runs it asks the terminal to pass Ctrl-S, Ctrl-Q, Ctrl-C, Ctrl-Z, Ctrl-Y and Ctrl-V on (`stty -isig -ixon -iexten`, after Lanterna has set the terminal up) and gives the terminal back as it was before Lanterna puts it right. The function keys still work. Where `stty` can't run, Ctrl-Z still undoes (the signal is taken) and the rest have their function keys.
+
 ## 2026-11-28: Ctrl-Z
 
 - Ctrl-Z undoes again, and no longer puts Scribe in the background. A Unix terminal turns the key into SIGTSTP, which fsh answered by stopping the running job: Scribe went on running behind the prompt and the keys went to fsh or to Scribe. While Scribe has the terminal it takes the signal and treats it as the key (undo, as F3 is); fsh's own handler is put back when Scribe ends. The same for Ctrl-Y, Ctrl-C and the others is not done: they still do not arrive (see the README).
