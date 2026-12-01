@@ -20,8 +20,8 @@
  */
 package us.bringardner.parley.fsh.scribe;
 
-import sun.misc.Signal;
-import sun.misc.SignalHandler;
+import us.bringardner.fsh.signal.OsSignals;
+import us.bringardner.fsh.signal.OsSignals.Sig;
 
 /**
  * Makes Ctrl-Z undo, and keeps it from putting Scribe in the background. On a Unix terminal the key is not a key
@@ -42,9 +42,9 @@ public class SuspendGuard {
 	 */
 	public static Runnable install(Runnable onSuspend) {
 		try {
-			Signal tstp = new Signal("TSTP");
-			SignalHandler old = Signal.handle(tstp, s->onSuspend.run());
-			return ()->Signal.handle(tstp, old);
+			Sig tstp = Sig.of("TSTP");
+			OsSignals.Disposition old = OsSignals.install(tstp, s->onSuspend.run());
+			return ()->OsSignals.restore(tstp, old);
 		} catch( IllegalArgumentException | UnsupportedOperationException | LinkageError e ) {
 			return ()->{};
 		}
