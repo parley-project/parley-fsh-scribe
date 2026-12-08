@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-08: on parley-term, no Lanterna
+
+- Scribe draws on parley-term's `Screen` through fsh's `FullScreen` and takes its keys from the session's terminal, so `edit` works on a browser terminal (parley-fsh-web) as well as on a console or an ssh session. `View` is built on a `FullScreen`; `Session.handle` takes a parley-term `Key` (null: the keys ended, the terminal is gone).
+- Removed: Lanterna, `TtyKeys` (`stty`) and `SuspendGuard` (SIGTSTP). The terminal is in raw mode while the editor runs, so Ctrl-Z and the other Ctrl keys arrive as keys.
+
 ## 2026-11-28: the build installs the plugin
 
 - `mvn package` copies the `-plugin` jar to `~/.parley/fsh/plugins` as `parley-fsh-scribe.jar` (the copy step is in parley-parent). `-Dparley.fsh.plugins.skipInstall=true` turns the copy off (CI, release builds); `-Dparley.fsh.plugins.dir=DIR` copies somewhere else.

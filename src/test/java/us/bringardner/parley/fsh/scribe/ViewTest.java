@@ -22,28 +22,63 @@ package us.bringardner.parley.fsh.scribe;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.time.Duration;
+import java.util.concurrent.LinkedBlockingQueue;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-import com.googlecode.lanterna.TerminalPosition;
-import com.googlecode.lanterna.TerminalSize;
-import com.googlecode.lanterna.input.KeyStroke;
-import com.googlecode.lanterna.input.KeyType;
-import com.googlecode.lanterna.screen.Screen;
-import com.googlecode.lanterna.screen.TerminalScreen;
-import com.googlecode.lanterna.terminal.virtual.DefaultVirtualTerminal;
-
+import us.bringardner.fsh.spi.FullScreen;
+import us.bringardner.fsh.ssh.SessionTerminal;
 import us.bringardner.parley.files.FileSource;
+import us.bringardner.parley.term.screen.Screen;
+import us.bringardner.parley.term.screen.Style;
+import us.bringardner.parley.term.tty.Key;
 
-/** The editor on a virtual terminal: keys in, what is on the screen and in the file out. */
+/** The editor on a terminal made of streams: keys in, what is on the screen and in the file out. */
 public class ViewTest {
+
+	private static final int COLS = 60;
+	private static final int ROWS = 10;
+
+	/** keys typed ahead of time; at the end of them the editor sees the end of its keys */
+	private static final class Typed extends InputStream {
+		private final LinkedBlockingQueue<Integer> bytes = new LinkedBlockingQueue<>();
+		private int next = -2;
+
+		void type(String s) {
+			for(byte b : s.getBytes(StandardCharsets.UTF_8)) {
+				bytes.add(b & 0xff);
+			}
+			bytes.add(-1);
+		}
+
+		@Override
+		public int available() {
+			return next != -2 || !bytes.isEmpty() ? 1 : 0;
+		}
+
+		@Override
+		public int read() throws IOException {
+			if( next != -2 ) {
+				int r = next;
+				next = -2;
+				return r;
+			}
+			try {
+				return bytes.take();
+			} catch (InterruptedException e) {
+				throw new java.io.InterruptedIOException();
+			}
+		}
+	}
 
 	private File dir;
 
@@ -63,140 +98,109 @@ public class ViewTest {
 		dir.delete();
 	}
 
-	private static String row(Screen screen, int y) {
-		StringBuilder sb = new StringBuilder();
-		for(int x = 0; x < screen.getTerminalSize().getColumns(); x++) {
-			sb.append(screen.getFrontCharacter(new TerminalPosition(x, y)).getCharacter());
-		}
-		return sb.toString().stripTrailing();
+	private static final String ENTER = "\r";
+	private static final String TAB = "\t";
+	private static final String PAGE_DOWN = "\u001b[6~";
+	private static final String RIGHT = "\u001b[C";
+	private static final String SHIFT_RIGHT = "\u001b[1;2C";
+
+	private static String ctrl(char c) {
+		return String.valueOf((char)(c & 0x1f));
 	}
 
-	private static KeyStroke ctrl(char c) {
-		return new KeyStroke(c, true, false);
-	}
+	private Session lastSession;
+	private Screen lastFrame;
 
-	/** run the editor on the file with these keys; returns what the rows of the last screen said */
-	private String[] run(String name, KeyStroke... keys) throws IOException {
-		DefaultVirtualTerminal terminal = new DefaultVirtualTerminal(new TerminalSize(60, 10));
-		for(KeyStroke k : keys) {
-			terminal.addInput(k);
-		}
-		Screen screen = new TerminalScreen(terminal);
-		screen.startScreen();
-		try {
-			View view = new View(screen);
-			Session session = new Session(Stored.read(FileSource.of(new File(dir, name))), view);
-			org.junit.jupiter.api.Assertions.assertTimeoutPreemptively(Duration.ofSeconds(20), ()->view.run(session));
-			String[] rows = new String[10];
-			for(int y = 0; y < rows.length; y++) {
-				rows[y] = row(screen, y);
-			}
-			return rows;
-		} finally {
-			screen.stopScreen();
-		}
-	}
-
-	@Test
-	public void aPostedCtrlZUndoesTheTyping() throws Exception {
-		Files.write(new File(dir, "z.txt").toPath(), "one\n".getBytes(StandardCharsets.UTF_8));
-		DefaultVirtualTerminal terminal = new DefaultVirtualTerminal(new TerminalSize(60, 10));
-		terminal.addInput(new KeyStroke('X', false, false));
-		Screen screen = new TerminalScreen(terminal);
-		screen.startScreen();
-		Thread helper = null;
-		try {
-			View view = new View(screen);
-			view.acceptPosts();
-			Session session = new Session(Stored.read(FileSource.of(new File(dir, "z.txt"))), view);
-			// the way the signal arrives: from another thread, then the person quits
-			helper = new Thread(()->{
-				try {
-					Thread.sleep(300);
-					view.post(ctrl('z'));
-					Thread.sleep(300);
-					terminal.addInput(ctrl('x'));
-				} catch( InterruptedException e ) {
-					Thread.currentThread().interrupt();
+	/** run the editor on the file with these keys; returns the rows of the last screen */
+	private Screen run(String name, int cols, int rows, String keys) throws Exception {
+		Typed in = new Typed();
+		in.type(keys);
+		ByteArrayOutputStream out = new ByteArrayOutputStream();
+		SessionTerminal terminal = new SessionTerminal(in, out);
+		terminal.setSize(cols, rows);
+		FileSource file = FileSource.of(new File(dir, name));
+		assertTimeoutPreemptively(Duration.ofSeconds(20), ()->
+			FullScreen.run(terminal, fs -> {
+				View view = new View(fs);
+				Session session = new Session(Stored.read(file), view);
+				view.attach(session);
+				// the frame the person saw before the last key: paint it before each key is handled
+				boolean going = true;
+				while( going ) {
+					Screen frame = new Screen(cols, rows);
+					view.paint(frame);
+					lastFrame = frame;
+					going = view.step();
 				}
-			}, "ctrl-z test");
-			helper.start();
-			// with the typing undone nothing is modified, so quitting asks nothing and ends
-			org.junit.jupiter.api.Assertions.assertTimeoutPreemptively(Duration.ofSeconds(20), ()->view.run(session));
-			assertEquals("one\n", new String(Files.readAllBytes(new File(dir, "z.txt").toPath()), StandardCharsets.UTF_8));
-		} finally {
-			if( helper != null ) {
-				helper.interrupt();
-				helper.join();
-			}
-			screen.stopScreen();
-		}
+				lastSession = session;
+			}));
+		assertNotNull(lastFrame);
+		return lastFrame;
+	}
+
+	private static String row(Screen screen, int y) {
+		return screen.line(y).stripTrailing();
 	}
 
 	@Test
-	public void typeSaveAndQuit() throws IOException {
+	public void typeSaveAndQuit() throws Exception {
 		Files.write(new File(dir, "a.txt").toPath(), "one\ntwo\n".getBytes(StandardCharsets.UTF_8));
-		String[] rows = run("a.txt", new KeyStroke('X', false, false), new KeyStroke(KeyType.Tab), ctrl('o'), ctrl('x'));
+		Screen screen = run("a.txt", COLS, ROWS, "X"+TAB+ctrl('o')+ctrl('x'));
 		assertEquals("X\tone\ntwo\n", new String(Files.readAllBytes(new File(dir, "a.txt").toPath()), StandardCharsets.UTF_8));
-		assertTrue(rows[0].contains("Scribe"), rows[0]);
-		assertTrue(rows[0].contains("a.txt"), rows[0]);
-		assertTrue(rows[0].contains("Ln 1, Col 5"), rows[0]);
-		assertTrue(rows[1].startsWith("X   one"), rows[1]);
-		assertEquals("two", rows[2]);
-		assertTrue(rows[9].contains("Saved a.txt"), rows[9]);
+		assertTrue(row(screen, 0).contains("Scribe"), row(screen, 0));
+		assertTrue(row(screen, 0).contains("a.txt"), row(screen, 0));
+		assertTrue(row(screen, 0).contains("Ln 1, Col 5"), row(screen, 0));
+		assertTrue(row(screen, 1).startsWith("X   one"), row(screen, 1));
+		assertEquals("two", row(screen, 2));
+		assertTrue(row(screen, 9).contains("Saved a.txt"), row(screen, 9));
 	}
 
 	@Test
-	public void askingGoesOnTheBottomLine() throws IOException {
+	public void askingGoesOnTheBottomLine() throws Exception {
 		Files.write(new File(dir, "b.txt").toPath(), "1\n2\n3\n".getBytes(StandardCharsets.UTF_8));
-		String[] rows = run("b.txt", ctrl('g'), new KeyStroke('3', false, false), new KeyStroke(KeyType.Enter),
-				new KeyStroke('Z', false, false), ctrl('x'), new KeyStroke('n', false, false));
-		assertTrue(rows[0].contains("Ln 3, Col 2"), rows[0]);
-		assertTrue(rows[0].contains("[modified]"), rows[0]);
+		Screen screen = run("b.txt", COLS, ROWS, ctrl('g')+"3"+ENTER+"Z"+ctrl('x')+"n");
+		assertTrue(row(screen, 0).contains("Ln 3, Col 2"), row(screen, 0));
+		assertTrue(row(screen, 0).contains("[modified]"), row(screen, 0));
 		assertEquals("1\n2\n3\n", new String(Files.readAllBytes(new File(dir, "b.txt").toPath()), StandardCharsets.UTF_8));
 	}
 
 	@Test
-	public void aLongFileScrollsToTheCursor() throws IOException {
+	public void aLongFileScrollsToTheCursor() throws Exception {
 		StringBuilder sb = new StringBuilder();
 		for(int i = 1; i <= 50; i++) {
 			sb.append("line ").append(i).append('\n');
 		}
 		Files.write(new File(dir, "c.txt").toPath(), sb.toString().getBytes(StandardCharsets.UTF_8));
-		String[] rows = run("c.txt", new KeyStroke(KeyType.PageDown), new KeyStroke(KeyType.PageDown), ctrl('x'));
-		assertTrue(rows[0].contains("Ln 15"), rows[0]);
-		assertEquals("line 8", rows[1]);
-		assertEquals("line 15", rows[8]);
+		Screen screen = run("c.txt", COLS, ROWS, PAGE_DOWN+PAGE_DOWN+ctrl('x'));
+		assertTrue(row(screen, 0).contains("Ln 15"), row(screen, 0));
+		assertEquals("line 8", row(screen, 1));
+		assertEquals("line 15", row(screen, 8));
 	}
 
 	@Test
-	public void aNewFileIsSaidToBeNew() throws IOException {
-		String[] rows = run("new.txt", ctrl('x'));
-		assertTrue(rows[0].contains("[new file]"), rows[0]);
+	public void aNewFileIsSaidToBeNew() throws Exception {
+		Screen screen = run("new.txt", COLS, ROWS, ctrl('x'));
+		assertTrue(row(screen, 0).contains("[new file]"), row(screen, 0));
 		assertFalse(new File(dir, "new.txt").exists());
 	}
 
 	@Test
-	public void theSelectionIsDrawnInReverse() throws IOException {
+	public void theEndOfTheKeysEndsTheSession() throws Exception {
+		Files.write(new File(dir, "e.txt").toPath(), "one\n".getBytes(StandardCharsets.UTF_8));
+		run("e.txt", COLS, ROWS, "X");
+		assertEquals("one\n", new String(Files.readAllBytes(new File(dir, "e.txt").toPath()), StandardCharsets.UTF_8));
+	}
+
+	@Test
+	public void theSelectionIsDrawnInReverse() throws Exception {
 		Files.write(new File(dir, "s.txt").toPath(), "abcdef\n".getBytes(StandardCharsets.UTF_8));
-		DefaultVirtualTerminal terminal = new DefaultVirtualTerminal(new TerminalSize(40, 6));
-		terminal.addInput(new KeyStroke(KeyType.ArrowRight));
-		terminal.addInput(new KeyStroke(KeyType.ArrowRight, false, false, true));
-		terminal.addInput(new KeyStroke(KeyType.ArrowRight, false, false, true));
-		terminal.addInput(ctrl('x'));
-		Screen screen = new TerminalScreen(terminal);
-		screen.startScreen();
-		try {
-			View view = new View(screen);
-			Session session = new Session(Stored.read(FileSource.of(new File(dir, "s.txt"))), view);
-			org.junit.jupiter.api.Assertions.assertTimeoutPreemptively(Duration.ofSeconds(20), ()->view.run(session));
-			assertEquals("bc", session.document().selectedText());
-			assertFalse(screen.getFrontCharacter(new TerminalPosition(0, 1)).getModifiers().contains(com.googlecode.lanterna.SGR.REVERSE));
-			assertTrue(screen.getFrontCharacter(new TerminalPosition(1, 1)).getModifiers().contains(com.googlecode.lanterna.SGR.REVERSE));
-			assertTrue(screen.getFrontCharacter(new TerminalPosition(2, 1)).getModifiers().contains(com.googlecode.lanterna.SGR.REVERSE));
-			assertFalse(screen.getFrontCharacter(new TerminalPosition(3, 1)).getModifiers().contains(com.googlecode.lanterna.SGR.REVERSE));
-		} finally {
-			screen.stopScreen();
-		}
+		Screen screen = run("s.txt", 40, 6, RIGHT+SHIFT_RIGHT+SHIFT_RIGHT+ctrl('x'));
+		assertEquals("bc", lastSession.document().selectedText());
+		Style plain = screen.styleAt(0, 1);
+		assertNotEquals(plain.reverse(), plain);
+		assertEquals(plain, screen.styleAt(0, 1));
+		assertEquals(plain.reverse(), screen.styleAt(1, 1));
+		assertEquals(plain.reverse(), screen.styleAt(2, 1));
+		assertEquals(plain, screen.styleAt(3, 1));
 	}
 }

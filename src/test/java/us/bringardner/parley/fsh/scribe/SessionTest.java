@@ -33,8 +33,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-import com.googlecode.lanterna.input.KeyStroke;
-import com.googlecode.lanterna.input.KeyType;
+import us.bringardner.parley.term.tty.Key;
 
 import us.bringardner.parley.files.FileSource;
 
@@ -94,12 +93,12 @@ public class SessionTest {
 
 	private static void type(Session s, String text) {
 		for(char c : text.toCharArray()) {
-			s.handle(c == '\n' ? new KeyStroke(KeyType.Enter) : new KeyStroke(c, false, false));
+			s.handle(c == '\n' ? Key.of(Key.Code.ENTER) : Key.ch(c));
 		}
 	}
 
 	private static boolean ctrl(Session s, char c) {
-		return s.handle(new KeyStroke(c, true, false));
+		return s.handle(Key.ctrl(c));
 	}
 
 	@Test
@@ -118,14 +117,14 @@ public class SessionTest {
 	public void theFunctionKeysAndTheEditorKeysSaveAndQuitToo() throws IOException {
 		Session s = open("a.txt", "one\n");
 		type(s, "a");
-		assertTrue(s.handle(new KeyStroke(KeyType.F2)));
+		assertTrue(s.handle(Key.of(Key.Code.F2)));
 		assertEquals("aone\n", disk("a.txt"));
 		type(s, "b");
 		assertTrue(ctrl(s, 'o'));
 		assertEquals("abone\n", disk("a.txt"));
 		type(s, "c");
 		answers.keys.add('n');
-		assertFalse(s.handle(new KeyStroke(KeyType.F10)));
+		assertFalse(s.handle(Key.of(Key.Code.F10)));
 		assertEquals("abone\n", disk("a.txt"));
 	}
 
@@ -260,7 +259,7 @@ public class SessionTest {
 	public void enterKeepsTheIndent() throws IOException {
 		Session s = open("a.txt", "  code\n");
 		s.document().end();
-		s.handle(new KeyStroke(KeyType.Enter));
+		s.handle(Key.of(Key.Code.ENTER));
 		type(s, "x");
 		assertEquals("  code\n  x", s.document().text());
 	}
@@ -270,7 +269,7 @@ public class SessionTest {
 		Session s = open("a.txt", "one\n");
 		type(s, "typed");
 		File copy;
-		assertFalse(s.handle(new KeyStroke(KeyType.EOF)));
+		assertFalse(s.handle(null));
 		copy = s.recovery();
 		try {
 			assertNotNull(copy);
@@ -283,19 +282,19 @@ public class SessionTest {
 		assertEquals(1, s.status());
 	}
 
-	private static KeyStroke shift(KeyType t) {
-		return new KeyStroke(t, false, false, true);
+	private static Key shift(Key.Code t) {
+		return Key.shift(t);
 	}
 
 	@Test
 	public void shiftMovesSelectAndCopyCutPasteWork() throws IOException {
 		Session s = open("a.txt", "one two\n");
-		s.handle(shift(KeyType.ArrowRight));
-		s.handle(shift(KeyType.ArrowRight));
-		s.handle(shift(KeyType.ArrowRight));
+		s.handle(shift(Key.Code.RIGHT));
+		s.handle(shift(Key.Code.RIGHT));
+		s.handle(shift(Key.Code.RIGHT));
 		assertEquals("one", s.document().selectedText());
 		ctrl(s, 'c');
-		s.handle(new KeyStroke(KeyType.End));
+		s.handle(Key.of(Key.Code.END));
 		assertFalse(s.document().hasSelection());
 		ctrl(s, 'v');
 		assertEquals("one twoone", s.document().text());
@@ -331,7 +330,7 @@ public class SessionTest {
 		Session s = open("a.txt", "a\nb\n");
 		ctrl(s, 'a');
 		assertEquals("a\nb", s.document().selectedText());
-		s.handle(new KeyStroke(KeyType.Escape));
+		s.handle(Key.of(Key.Code.ESC));
 		assertFalse(s.document().hasSelection());
 	}
 
@@ -383,14 +382,14 @@ public class SessionTest {
 		Session s = open("a.txt", "one\n");
 		type(s, "ab");
 		assertEquals("abone", s.document().text());
-		s.handle(new KeyStroke(KeyType.F3));
+		s.handle(Key.of(Key.Code.F3));
 		assertEquals("one", s.document().text());
-		s.handle(new KeyStroke(KeyType.F4));
+		s.handle(Key.of(Key.Code.F4));
 		assertEquals("abone", s.document().text());
 		s.document().select(0, 0, 0, 2);
-		s.handle(new KeyStroke(KeyType.F5));
+		s.handle(Key.of(Key.Code.F5));
 		s.document().moveTo(0, 5);
-		s.handle(new KeyStroke(KeyType.F6));
+		s.handle(Key.of(Key.Code.F6));
 		assertEquals("aboneab", s.document().text());
 	}
 }

@@ -41,13 +41,11 @@ an older one: the older fsh ignores it).
 Typing, Backspace or Delete with a selection replaces or removes it. What is cut or copied is kept in
 Scribe, not in the system clipboard (a terminal program cannot reach that).
 
-**The terminal's own keys.** On a Unix terminal the terminal itself takes some keys before the program
-sees them: Ctrl-S and Ctrl-Q (stop and start the output), Ctrl-C, Ctrl-Z and Ctrl-\\ (signals), and on some
-systems Ctrl-V, Ctrl-O and Ctrl-Y. While Scribe runs it asks the terminal (`stty -isig -ixon -iexten`) to
-pass them on, so the Ctrl keys are the keys the screen shows, and puts the terminal back as it was when it ends.
-The function keys (F2 save, F10 quit, F3 undo, F4 redo, F5 copy, F6 paste) still work, but are not shown:
-they are not the same on every system (on a Mac they are often the media keys). Where `stty` can't be run,
-Ctrl-Z still undoes (Scribe takes the signal), and the others have their function keys.
+**The terminal's own keys.** Scribe draws on parley-term's screen and gets its keys from the terminal fsh gives
+it, which is in raw mode while the editor runs, so Ctrl-S, Ctrl-Q, Ctrl-C, Ctrl-Z and the others arrive as keys (no
+`stty`, no signal handler). The function keys (F2 save, F10 quit, F3 undo, F4 redo, F5 copy, F6 paste) still work,
+but are not shown: they are not the same on every system (on a Mac they are often the media keys). The same editor
+runs in a browser terminal (parley-fsh-web), where the keys come from the page.
 
 ## What saving does
 
@@ -81,6 +79,6 @@ needs an editor that does not hold it all in memory; this one does.)
 
 ## Building
 
-`mvn package` makes `target/parley-fsh-scribe-VERSION-plugin.jar` (Lanterna included). It is built after
-parley-fsh, whose `EditorProvider` it implements (`provided` scope), and uses `Tui` from
-parley-files-viewer-tui-lanterna to start and end the full-screen session.
+`mvn package` makes `target/parley-fsh-scribe-VERSION-plugin.jar`. It is built after parley-fsh, whose
+`EditorProvider` and `FullScreen` it uses (`provided` scope), and draws with parley-term's `Screen`; there is no
+Lanterna in it.

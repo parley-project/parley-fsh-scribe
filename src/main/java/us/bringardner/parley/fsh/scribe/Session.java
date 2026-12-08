@@ -25,8 +25,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 
-import com.googlecode.lanterna.input.KeyStroke;
-import com.googlecode.lanterna.input.KeyType;
+import us.bringardner.parley.term.tty.Key;
 
 import us.bringardner.parley.files.FileSource;
 
@@ -93,63 +92,69 @@ public class Session {
 	 * Do what a key says.
 	 * @return false when the session is over
 	 */
-	public boolean handle(KeyStroke key) {
+	public boolean handle(Key key) {
 		message = "";
-		KeyType type = key.getKeyType();
-		if( key.isCtrlDown() && type == KeyType.Character ) {
-			return control(Character.toLowerCase(key.getCharacter()));
+		if( key == null ) {
+			// the terminal is gone: nobody to ask. Keep what there is.
+			if( !doc.isClean() ) {
+				keepCopy();
+			}
+			return false;
 		}
-		switch( type ) {
-		case Character:
-			if( !key.isAltDown() ) {
-				doc.insert(String.valueOf(key.getCharacter()));
+		if( key.ctrl && key.code == Key.Code.CHAR ) {
+			return control(Character.toLowerCase((char)key.ch));
+		}
+		switch( key.code ) {
+		case CHAR:
+			if( !key.alt ) {
+				doc.insert(new String(Character.toChars(key.ch)));
 			}
 			break;
-		case Tab:
+		case TAB:
 			doc.insert("\t");
 			break;
-		case Enter:
+		case ENTER:
 			doc.insert("\n"+doc.indentOfLine());
 			break;
-		case Backspace:
+		case BACKSPACE:
 			doc.backspace();
 			break;
-		case Delete:
+		case DELETE:
 			doc.deleteForward();
 			break;
-		case ArrowLeft:
+		case LEFT:
 			move(key);
 			doc.left();
 			break;
-		case ArrowRight:
+		case RIGHT:
 			move(key);
 			doc.right();
 			break;
-		case ArrowUp:
+		case UP:
 			move(key);
 			doc.up(1);
 			break;
-		case ArrowDown:
+		case DOWN:
 			move(key);
 			doc.down(1);
 			break;
-		case PageUp:
+		case PAGE_UP:
 			move(key);
 			doc.up(page);
 			break;
-		case PageDown:
+		case PAGE_DOWN:
 			move(key);
 			doc.down(page);
 			break;
-		case Home:
+		case HOME:
 			move(key);
 			doc.home();
 			break;
-		case End:
+		case END:
 			move(key);
 			doc.end();
 			break;
-		case Escape:
+		case ESC:
 			doc.clearSelection();
 			break;
 		case F2:
@@ -169,12 +174,6 @@ public class Session {
 			break;
 		case F10:
 			return !quit();
-		case EOF:
-			// the terminal is gone: nobody to ask. Keep what there is.
-			if( !doc.isClean() ) {
-				keepCopy();
-			}
-			return false;
 		default:
 			break;
 		}
@@ -182,8 +181,8 @@ public class Session {
 	}
 
 	/** a move with Shift held extends the selection; any other move drops it */
-	private void move(KeyStroke key) {
-		if( key.isShiftDown() ) {
+	private void move(Key key) {
+		if( key.shift ) {
 			doc.mark();
 		} else {
 			doc.clearSelection();

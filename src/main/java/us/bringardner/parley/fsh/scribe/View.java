@@ -22,85 +22,55 @@ package us.bringardner.parley.fsh.scribe;
 
 import java.io.IOException;
 
-import com.googlecode.lanterna.SGR;
-import com.googlecode.lanterna.TerminalPosition;
-import com.googlecode.lanterna.TerminalSize;
-import com.googlecode.lanterna.TextCharacter;
-import com.googlecode.lanterna.TextColor;
-import com.googlecode.lanterna.graphics.TextGraphics;
-import com.googlecode.lanterna.input.KeyStroke;
-import com.googlecode.lanterna.input.KeyType;
-import com.googlecode.lanterna.screen.Screen;
+import us.bringardner.fsh.spi.FullScreen;
+import us.bringardner.parley.term.screen.Rect;
+import us.bringardner.parley.term.screen.Screen;
+import us.bringardner.parley.term.screen.Style;
+import us.bringardner.parley.term.tty.Key;
 
 /**
- * Draws a {@link Session} on a Lanterna screen and feeds it the keys. It is also the session's
- * {@link Prompter}: questions are asked on the bottom line.
+ * Draws a {@link Session} on a terminal (parley-term's screen, through {@link FullScreen}) and feeds
+ * it the keys. It is also the session's {@link Prompter}: questions are asked on the bottom line.
  */
 public class View implements Prompter {
 
 	static final int TAB = 4;
 
-	private final Screen screen;
+	private static final Style BAR = Style.NORMAL.fg(Style.BLACK).bg(Style.WHITE);
+
+	private final FullScreen terminal;
 	private Session session;
 	private int top;
 	private int left;
+	/** what is asked on the bottom line, or null */
+	private String prompt;
+	private int promptCursor;
 
-	/** keys that arrive other than from the terminal (see {@link #post(KeyStroke)}) */
-	private final java.util.Queue<KeyStroke> posted = new java.util.concurrent.ConcurrentLinkedQueue<>();
-	private volatile boolean posting;
-
-	public View(Screen screen) {
-		this.screen = screen;
-	}
-
-	/**
-	 * Let a key be given to the view from another thread: from now on the view looks for keys by
-	 * polling the screen instead of waiting on it.
-	 */
-	public void acceptPosts() {
-		posting = true;
-	}
-
-	/** Give the view a key as if it had been typed. Only after {@link #acceptPosts()}. */
-	public void post(KeyStroke key) {
-		posted.add(key);
-	}
-
-	/** the next key typed or posted; null when the input has ended */
-	private KeyStroke nextKey() throws IOException {
-		if( !posting ) {
-			return screen.readInput();
-		}
-		for(;;) {
-			KeyStroke key = posted.poll();
-			if( key != null ) {
-				return key;
-			}
-			key = screen.pollInput();
-			if( key != null ) {
-				return key;
-			}
-			try {
-				Thread.sleep(15);
-			} catch( InterruptedException e ) {
-				Thread.currentThread().interrupt();
-				return null;
-			}
-		}
+	public View(FullScreen terminal) {
+		this.terminal = terminal;
+		terminal.setRenderer(this::paint);
 	}
 
 	/** Run a session on this screen until it ends. */
 	public void run(Session session) throws IOException {
-		this.session = session;
+		attach(session);
 		boolean going = true;
 		while( going ) {
-			draw(null, 0);
-			KeyStroke key = nextKey();
-			if( key == null ) {
-				break;
-			}
-			going = session.handle(key);
+			going = step();
 		}
+	}
+
+	/** the session this view draws; its page size is known before the first key, not only after the first paint */
+	void attach(Session session) throws IOException {
+		this.session = session;
+		session.pageSize(Math.max(1, terminal.size()[1]-2));
+	}
+
+	/** wait for one key and do what it says; false when the session is over */
+	boolean step() throws IOException {
+		prompt = null;
+		// (null: the keys ended, the terminal is gone)
+		return session.handle(terminal.nextKey());
 	}
 
 	// ------------------------------------------------------------------ drawing
@@ -128,11 +98,9 @@ public class View implements Prompter {
 		return expand(line.substring(0, Math.min(col, line.length()))).length();
 	}
 
-	private void draw(String prompt, int promptCursor) throws IOException {
-		screen.doResizeIfNecessary();
-		TerminalSize size = screen.getTerminalSize();
-		int cols = size.getColumns();
-		int rows = size.getRows();
+	void paint(Screen screen) {
+		int cols = screen.width();
+		int rows = screen.height();
 		int height = Math.max(1, rows-2);
 		session.pageSize(height);
 		Document doc = session.document();
@@ -150,28 +118,26 @@ public class View implements Prompter {
 		}
 
 		screen.clear();
-		TextGraphics g = screen.newTextGraphics();
 		for(int y = 0; y < height && top+y < doc.lineCount(); y++) {
 			String s = expand(doc.line(top+y));
 			if( s.length() > left ) {
-				g.putString(0, y+1, s.substring(left, Math.min(s.length(), left+cols)));
+				screen.text(0, y+1, s.substring(left, Math.min(s.length(), left+cols)), Style.NORMAL, cols);
 			}
 		}
-		highlight(doc, top, height, left, cols);
-		bar(g, 0, cols, title(doc, cols));
+		highlight(screen, doc, top, height, left, cols);
+		bar(screen, 0, cols, title(doc, cols));
 		if( prompt != null ) {
-			bar(g, rows-1, cols, prompt);
-			screen.setCursorPosition(new TerminalPosition(Math.min(cols-1, promptCursor), rows-1));
+			bar(screen, rows-1, cols, prompt);
+			screen.cursor(Math.min(cols-1, promptCursor), rows-1);
 		} else {
 			String m = session.message();
-			bar(g, rows-1, cols, m.isEmpty() ? "^O Save ^X Quit ^Z Undo ^Y Redo ^F Find ^R Replace ^G Go to ^A All ^K Cut ^C Copy ^U Paste" : m);
-			screen.setCursorPosition(new TerminalPosition(curCol-left, doc.row()-top+1));
+			bar(screen, rows-1, cols, m.isEmpty() ? "^O Save ^X Quit ^Z Undo ^Y Redo ^F Find ^R Replace ^G Go to ^A All ^K Cut ^C Copy ^U Paste" : m);
+			screen.cursor(curCol-left, doc.row()-top+1);
 		}
-		screen.refresh();
 	}
 
 	/** the selected text is drawn in reverse */
-	private void highlight(Document doc, int top, int height, int left, int cols) {
+	private static void highlight(Screen screen, Document doc, int top, int height, int left, int cols) {
 		int[] a = doc.selectionStart();
 		if( a == null ) {
 			return;
@@ -187,8 +153,8 @@ public class View implements Prompter {
 			// a selected line break shows as one more blank
 			int to = r == b[0] ? displayCol(line, b[1]) : displayCol(line, line.length())+1;
 			for(int x = Math.max(from, left); x < Math.min(to, left+cols); x++) {
-				TextCharacter c = screen.getBackCharacter(x-left, y+1);
-				screen.setCharacter(x-left, y+1, c.withModifier(SGR.REVERSE));
+				int c = screen.charAt(x-left, y+1);
+				screen.set(x-left, y+1, c == 0 ? ' ' : c, screen.styleAt(x-left, y+1).reverse());
 			}
 		}
 	}
@@ -222,14 +188,8 @@ public class View implements Prompter {
 		return sb.append(right).toString();
 	}
 
-	private static void bar(TextGraphics g, int y, int cols, String text) {
-		g.setBackgroundColor(TextColor.ANSI.WHITE);
-		g.setForegroundColor(TextColor.ANSI.BLACK);
-		g.fillRectangle(new TerminalPosition(0, y), new TerminalSize(cols, 1), TextCharacter.fromCharacter(' ')[0]
-				.withBackgroundColor(TextColor.ANSI.WHITE).withForegroundColor(TextColor.ANSI.BLACK));
-		g.putString(0, y, text.length() > cols ? text.substring(0, cols) : text);
-		g.setBackgroundColor(TextColor.ANSI.DEFAULT);
-		g.setForegroundColor(TextColor.ANSI.DEFAULT);
+	private static void bar(Screen screen, int y, int cols, String text) {
+		screen.line(new Rect(0, y, cols, 1), text.length() > cols ? text.substring(0, cols) : text, BAR);
 	}
 
 	// ------------------------------------------------------------------ asking
@@ -240,22 +200,23 @@ public class View implements Prompter {
 		try {
 			for(;;) {
 				String shown = label+": ";
-				draw(shown+sb, shown.length()+sb.length());
-				KeyStroke k = nextKey();
-				if( k == null || k.getKeyType() == KeyType.Escape || k.getKeyType() == KeyType.EOF ) {
+				prompt = shown+sb;
+				promptCursor = shown.length()+sb.length();
+				Key k = terminal.nextKey();
+				if( k == null || k.is(Key.Code.ESC) ) {
 					return null;
 				}
-				switch( k.getKeyType() ) {
-				case Enter:
+				switch( k.code ) {
+				case ENTER:
 					return sb.toString();
-				case Backspace:
+				case BACKSPACE:
 					if( sb.length() > 0 ) {
 						sb.setLength(sb.length()-1);
 					}
 					break;
-				case Character:
-					if( !k.isCtrlDown() && !k.isAltDown() ) {
-						sb.append(k.getCharacter());
+				case CHAR:
+					if( !k.ctrl && !k.alt ) {
+						sb.appendCodePoint(k.ch);
 					}
 					break;
 				default:
@@ -271,13 +232,14 @@ public class View implements Prompter {
 	public char choose(String message, String keys) {
 		try {
 			for(;;) {
-				draw(message, message.length());
-				KeyStroke k = nextKey();
-				if( k == null || k.getKeyType() == KeyType.Escape || k.getKeyType() == KeyType.EOF ) {
+				prompt = message;
+				promptCursor = message.length();
+				Key k = terminal.nextKey();
+				if( k == null || k.is(Key.Code.ESC) ) {
 					return 0;
 				}
-				if( k.getKeyType() == KeyType.Character && !k.isCtrlDown() ) {
-					char c = Character.toLowerCase(k.getCharacter());
+				if( k.isPlainChar() ) {
+					char c = Character.toLowerCase((char)k.ch);
 					if( keys.indexOf(c) >= 0 ) {
 						return c;
 					}
